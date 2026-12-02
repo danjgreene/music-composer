@@ -244,9 +244,9 @@ def to_musicxml(score: Score, include_muted: bool = False) -> str:
 
                 el = els[0] if len(els) == 1 else percussion.PercussionChord(els)
             elif len(g) == 1:
-                el = note.Note(g[0].pitch)
+                el = note.Note(_m21_pitch(g[0].pitch, score.key))
             else:
-                el = m21chord.Chord(sorted({n.pitch for n in g}))
+                el = m21chord.Chord([_m21_pitch(q, score.key) for q in sorted({n.pitch for n in g})])
             el.quarterLength = d
             p.insert(off, el)
         first = False
@@ -258,6 +258,16 @@ def to_musicxml(score: Score, include_muted: bool = False) -> str:
     from music21.musicxml.m21ToXml import GeneralObjectExporter
 
     return GeneralObjectExporter(s).parse().decode("utf-8")
+
+
+def _m21_pitch(midi: int, k: KeySig):
+    """Key-aware spelling (B-flat in F major, A-sharp in E major) with no explicit naturals."""
+    from music21 import pitch
+
+    from .theory import pc_name
+
+    name = pc_name(midi % 12, k).replace("b", "-")
+    return pitch.Pitch(f"{name}{midi // 12 - 1}")
 
 
 def _key_sharps(k: KeySig) -> int:

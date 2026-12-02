@@ -127,6 +127,9 @@ def voice_chord(chord: Chord, n: int, lo: int, hi: int, prev: Optional[list[int]
             c += 3
         if len(v) > 1 and v[0] < 52 and v[1] - v[0] < 5:
             c += 6  # low-register mud
+        for a, b in zip(v, v[1:]):
+            if b - a <= 2 and a < 57:
+                c += 4  # seconds sound muddy low down
         return c
 
     return min(cands, key=cost)
