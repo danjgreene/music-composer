@@ -9,7 +9,22 @@ Claude Code, so you don't need an API key.
 
 ---
 
-## Quickest way to try it: GitHub Codespaces (nothing to install)
+## Always-on link (recommended)
+
+The app can live at one permanent web address that updates itself every time new code is pushed.
+It's hosted free on Hugging Face Spaces. One-time setup:
+
+1. Create a free account at **huggingface.co** (sign up).
+2. Go to **huggingface.co/settings/tokens** → **Create new token** → choose **Write** → **Create** → **copy** the token.
+3. On GitHub, open this repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
+   Name: `HF_TOKEN`, Secret: paste the token → **Add secret**.
+4. Open the repo's **Actions** tab → **Deploy to Hugging Face** → **Run workflow** (only needed this first time).
+
+After 5–10 minutes the app is live at `https://<your-hf-username>-music-composer.hf.space`. Bookmark it.
+Every later update deploys automatically; the version is shown in the bottom-right corner of the app.
+(The free Space sleeps after a couple of days unused. The first visit after that takes about a minute to wake it.)
+
+## Or: GitHub Codespaces (nothing to install)
 
 1. On GitHub, open this repo and switch to the branch `ccr-261c6347-3jq2az`.
 2. Click **Code → Codespaces → Create codespace on ccr-261c6347-3jq2az**.

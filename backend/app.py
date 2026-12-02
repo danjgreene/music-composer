@@ -39,6 +39,9 @@ async def claude_error_handler(_, exc: ai.ClaudeError):
 def _version() -> str:
     import subprocess
 
+    vfile = Path(__file__).resolve().parent / "VERSION"  # written by the deployment
+    if vfile.exists():
+        return vfile.read_text().strip()
     try:
         out = subprocess.run(["git", "log", "-1", "--format=%h %cd", "--date=format:%b %d %H:%M"],
                              capture_output=True, text=True, timeout=5, cwd=Path(__file__).resolve().parent)

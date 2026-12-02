@@ -1,0 +1,54 @@
+# Publishes the app to a Hugging Face Space on every push, so there's always
+# one link with the latest version. One-time setup: add a repository secret
+# named HF_TOKEN (a Hugging Face "Write" access token). The Space is created
+# automatically as <your-hf-username>/music-composer.
+name: Deploy to Hugging Face
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: hf-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE_NAME: music-composer
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::warning::No HF_TOKEN secret yet - skipping deployment (see README: 'Always-on link')."
+            exit 0
+          fi
+          AUTH="Authorization: Bearer $HF_TOKEN"
+          USER_NAME=$(curl -sf -H "$AUTH" https://huggingface.co/api/whoami-v2 | jq -r .name)
+          if [ -z "$USER_NAME" ] || [ "$USER_NAME" = "null" ]; then
+            echo "::error::HF_TOKEN was rejected by Hugging Face. Create a new token with 'Write' access."
+            exit 1
+          fi
+          SPACE="$USER_NAME/$SPACE_NAME"
+          # Create the Space the first time (ignore 'already exists')
+          curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" https://huggingface.co/api/repos/create \
+            -d "{\"type\":\"space\",\"name\":\"$SPACE_NAME\",\"sdk\":\"docker\",\"private\":false}" > /dev/null || true
+
+          # Version label shown in the app
+          echo "$(git log -1 --format='%h %cd' --date=format:'%b %d %H:%M')" > backend/VERSION
+
+          # Space settings live in README front matter
+          { printf -- '---\ntitle: Music Composer\nemoji: 🎼\ncolorFrom: yellow\ncolorTo: indigo\nsdk: docker\napp_port: 7860\npinned: false\n---\n\n'; cat README.md; } > README.hf && mv README.hf README.md
+
+          rm -rf .git .github
+          git init -q -b main
+          git config user.email "deploy@users.noreply.github.com"
+          git config user.name "deploy"
+          git add -A && git add -f backend/VERSION && git commit -q -m "Deploy $GITHUB_SHA"
+          git push -q --force "https://$USER_NAME:$HF_TOKEN@huggingface.co/spaces/$SPACE" main
+          echo "::notice::Deployed to https://huggingface.co/spaces/$SPACE (app: https://${USER_NAME,,}-$SPACE_NAME.hf.space)"
