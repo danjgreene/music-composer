@@ -113,6 +113,17 @@
 .staff-scroll { overflow-x: auto; border-radius: 10px; border: 2px solid transparent; }
 .staff-scroll:focus-visible { border-color: var(--focus); outline: none; }
 .staff-scroll svg { display: block; user-select: none; }
+.staff-scroll.write svg { cursor: crosshair; }
+.staff-toolbar select { padding: 7px 8px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
+.staff-toolbar .glyph { font-family: 'Noto Music', 'Segoe UI Symbol', serif; margin-right: 4px; font-size: 1.1em; line-height: 1; }
+.sel-bar { display: flex; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; align-items: center; gap: 10px; height: 48px; padding: 6px 10px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.sel-bar .hint { color: var(--muted); font-size: var(--fs-sm); white-space: normal; line-height: 1.35; }
+.sel-bar > * { flex: none; }
+.sel-bar > .hint { flex: 1; }
+.sel-bar .sel-info { font-size: var(--fs-sm); margin-right: 4px; }
+.sel-bar .sel-info b { color: var(--accent); }
+.sel-bar button { padding: 5px 10px; font-size: var(--fs-sm); }
 
 /* ---- chords */
 .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }

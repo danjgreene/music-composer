@@ -488,7 +488,7 @@ export default function App() {
         {step === 1 && (
           <div className="page">
             <h1>Check and fix your melody</h1>
-            <p className="page-sub">Press ▶ in the player bar below to listen. Click the staff to add notes, drag notes to move them.</p>
+            <p className="page-sub">Press ▶ in the player bar below to listen. Click a note to fix it: drag it, change its length, or use the buttons that appear.</p>
 
             {easier && keyHintDismissed !== keyHintId && (
               <div className="callout" role="status">
@@ -541,7 +541,7 @@ export default function App() {
                 <div className="field">
                   <label htmlFor="ts">Time</label>
                   <select id="ts" value={p.timeSignature.join('/')} onChange={(e) => setProject((pr) => ({ ...pr, timeSignature: e.target.value.split('/').map(Number) as [number, number] }))}>
-                    {['4/4', '3/4', '6/8', '2/4', '5/4', '12/8'].map((t) => <option key={t}>{t}</option>)}
+                    {['4/4', '3/4', '2/4', '2/2', '5/4', '6/4', '3/8', '6/8', '7/8', '9/8', '12/8'].map((t) => <option key={t}>{t}</option>)}
                   </select>
                 </div>
                 <span className="spacer" />
@@ -559,9 +559,19 @@ export default function App() {
               <details className="disclosure">
                 <summary>Keyboard shortcuts</summary>
                 <ul className="shortcuts">
-                  <li><kbd>Space</kbd> play / stop</li><li><kbd>↑</kbd><kbd>↓</kbd> move the selected note (add <kbd>Shift</kbd> for an octave)</li>
-                  <li><kbd>←</kbd><kbd>→</kbd> move it in time</li><li><kbd>Delete</kbd> remove it</li><li><kbd>1</kbd>–<kbd>5</kbd> note length</li>
-                  <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo</li><li>Click above the staff to set the blue insert line</li>
+                  <li><kbd>Space</kbd> play / stop</li>
+                  <li><kbd>N</kbd> switch between Select and Write</li>
+                  <li><kbd>A</kbd>–<kbd>G</kbd> write that note at the blue line (or replace the selected one)</li>
+                  <li><kbd>7</kbd> whole, <kbd>6</kbd> half, <kbd>5</kbd> quarter, <kbd>4</kbd> 8th, <kbd>3</kbd> 16th, <kbd>2</kbd> 32nd</li>
+                  <li><kbd>.</kbd> dotted, <kbd>T</kbd> triplet, <kbd>0</kbd> rest</li>
+                  <li><kbd>←</kbd><kbd>→</kbd> previous / next note (<kbd>Shift</kbd> to select several)</li>
+                  <li><kbd>Alt</kbd>+<kbd>←</kbd><kbd>→</kbd> move the selection earlier / later</li>
+                  <li><kbd>↑</kbd><kbd>↓</kbd> semitone, <kbd>Alt</kbd> scale step, <kbd>Shift</kbd> octave</li>
+                  <li><kbd>J</kbd> join notes, <kbd>S</kbd> split a note</li>
+                  <li><kbd>Delete</kbd> make a rest, <kbd>Shift</kbd>+<kbd>Delete</kbd> remove and close the gap</li>
+                  <li><kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> copy / paste at the blue line, <kbd>R</kbd> repeat</li>
+                  <li><kbd>Ctrl</kbd>+<kbd>A</kbd> select all, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo</li>
+                  <li>Click above the staff (or on a rest) to move the blue line</li>
                 </ul>
               </details>
             </section>

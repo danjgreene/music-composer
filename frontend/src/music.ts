@@ -38,13 +38,49 @@ export function keySharps(key: KeySig) {
   return table[majorTonic]
 }
 
+// Number keys follow MuseScore: 7 whole … 2 thirty-second.
 export const DURATIONS = [
-  { beats: 4, label: 'Whole', short: 'Whole', glyph: '𝅝', key: '5' },
-  { beats: 2, label: 'Half', short: 'Half', glyph: '𝅗𝅥', key: '4' },
-  { beats: 1, label: 'Quarter', short: 'Quarter', glyph: '♩', key: '3' },
-  { beats: 0.5, label: 'Eighth', short: '8th', glyph: '♪', key: '2' },
-  { beats: 0.25, label: 'Sixteenth', short: '16th', glyph: '𝅘𝅥𝅯', key: '1' },
+  { beats: 4, label: 'Whole', short: 'Whole', glyph: '𝅝', key: '7' },
+  { beats: 2, label: 'Half', short: 'Half', glyph: '𝅗𝅥', key: '6' },
+  { beats: 1, label: 'Quarter', short: 'Quarter', glyph: '♩', key: '5' },
+  { beats: 0.5, label: 'Eighth', short: '8th', glyph: '♪', key: '4' },
+  { beats: 0.25, label: 'Sixteenth', short: '16th', glyph: '𝅘𝅥𝅯', key: '3' },
+  { beats: 0.125, label: 'Thirty-second', short: '32nd', glyph: '𝅘𝅥𝅰', key: '2' },
 ]
+
+const TINY = 1 / 48
+
+/**
+ * Put a note on a single-line melody, overwriting what's under it.
+ * A note it partly covers is trimmed rather than deleted, so lengthening a note
+ * shortens the one after it (8th + 8th → dotted 8th + 16th).
+ */
+export function placeNote(notes: Note[], n: Note): Note[] {
+  return [...clearRange(notes, n.start, n.start + n.duration), n].sort((a, b) => a.start - b.start)
+}
+
+/** Remove everything in [s, e): notes inside go, notes crossing an edge are trimmed. */
+export function clearRange(notes: Note[], s: number, e: number): Note[] {
+  const out: Note[] = []
+  for (const m of notes) {
+    const mEnd = m.start + m.duration
+    if (mEnd <= s + 1e-6 || m.start >= e - 1e-6) out.push(m)
+    else if (m.start < s - 1e-6) out.push({ ...m, duration: s - m.start })
+    else if (mEnd > e + TINY) out.push({ ...m, start: e, duration: mEnd - e })
+  }
+  return out
+}
+
+/** Pitch one scale step up (+1) or down (-1) in the key. */
+export function scaleStep(pitch: number, dir: 1 | -1, key: KeySig): number {
+  const pcs = new Set((key.mode === 'major' ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10]).map((s) => (key.tonic + s) % 12))
+  let q = pitch
+  for (let i = 0; i < 3; i++) {
+    q += dir
+    if (pcs.has(((q % 12) + 12) % 12)) return q
+  }
+  return pitch + dir
+}
 
 export function beatsPerBar(ts: [number, number]) {
   return (ts[0] * 4) / ts[1]

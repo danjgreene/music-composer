@@ -38,7 +38,7 @@ export default function HumRecorder(p: Props) {
   const [click, setClick] = useState(true)
   const [countIn, setCountIn] = useState(true)
   const [autotune, setAutotune] = useState(true)
-  const [grid, setGrid] = useState(0.5)
+  const [grid, setGrid] = useState(0)
   const [level, setLevel] = useState(0)
   const [lastWav, setLastWav] = useState<string | null>(null)
   const [result, setResult] = useState<{ text: string; melody: boolean } | null>(null)
@@ -200,8 +200,10 @@ export default function HumRecorder(p: Props) {
             <div className="field">
               <label htmlFor="grid">Rhythm detail</label>
               <select id="grid" value={grid} onChange={(e) => setGrid(Number(e.target.value))}>
-                <option value={0.5}>Simple (8th notes): best for most melodies</option>
-                <option value={0.25}>Detailed (16th notes): fast passages</option>
+                <option value={0}>Automatic: 8ths, 16ths and dotted rhythms</option>
+                <option value={0.5}>Simple: 8th notes at most</option>
+                <option value={1 / 3}>Swing or triplets</option>
+                <option value={0.125}>Very detailed: down to 32nd notes</option>
               </select>
             </div>
           )}

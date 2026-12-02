@@ -25,6 +25,7 @@
   --chord-bg: #e3e8ff;
   --cursor: #3b82f6;
   --playhead: #e5484d;
+  --accent-strong: #d9480f;   /* selected notes on the light staff paper */
   /* type & shape */
   --fs-xs: 13px; --fs-sm: 14px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 28px;
   --r: 10px;

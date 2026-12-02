@@ -62,10 +62,6 @@ def _energy_jump(rms: np.ndarray, i: int, back: int = 3, ratio: float = 1.15) ->
     return after > before * ratio + 1e-6
 
 
-def _quantize(t: float, grid: float) -> float:
-    return round(t / grid) * grid
-
-
 # Per-source tuning of the detector.
 #  voice:  smooth, sustained pitch; notes mostly separated by pitch changes or breaths.
 #  guitar: plucked notes with a sharp attack and a long decay that rings into the next
@@ -205,25 +201,75 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
 
     shift = merged[0][0] if align_to_start else 0.0
     max_loud = max(m[3] for m in merged) or 1.0
+    subdivs, _pen = rhythm_options(grid)
+    starts = quantize_onsets([(m[0] - shift) / beat_sec for m in merged], subdivs, _pen)
+    cells = sorted({1 / d for d in subdivs})
     notes: list[Note] = []
-    for s, e, p, l, _fp in merged:
-        sb = _quantize((s - shift) / beat_sec, grid)
-        eb = _quantize((e - shift) / beat_sec, grid)
-        if eb <= sb:
-            eb = sb + grid
+    for (s, e, p, l, _fp), sb in zip(merged, starts):
+        end_raw = (e - shift) / beat_sec
+        # end on whichever allowed grid point is nearest (8ths/16ths, or triplets when allowed)
+        eb = min((round((end_raw - sb) / c) * c + sb for c in cells), key=lambda x: abs(x - end_raw))
+        if eb <= sb + 1e-6:
+            eb = sb + cells[0]
         if notes and sb < notes[-1].start + notes[-1].duration:
-            if sb <= notes[-1].start:
+            if sb <= notes[-1].start + 1e-6:
                 continue
             notes[-1].duration = sb - notes[-1].start
         vel = int(60 + 50 * (l / max_loud))
         notes.append(Note(pitch=max(0, min(127, p)), start=max(0.0, sb), duration=eb - sb, velocity=vel))
-    # Close tiny gaps (legato) so the melody doesn't sound choppy
+    # Close short gaps (legato): people breathe or let go a little early; that isn't a written rest
     for a, b in zip(notes, notes[1:]):
         gap = b.start - (a.start + a.duration)
-        if 0 < gap <= grid:
+        if 0 < gap <= max(grid, 0.5) + 1e-6:
             a.duration += gap
     # Voice: after quantizing, fold any leftover 1-grid blips into the previous note of the same pitch region
     return notes, {"tuning_cents": round(tuning * 100), "segments": len(segments), "snapped": snapped}
+
+
+def rhythm_options(grid: float) -> tuple[tuple[int, ...], dict[int, float]]:
+    """Which beat subdivisions the rhythm detector may use, and how much it prefers simpler ones.
+
+    grid 0.5   -> "simple": quarters and 8ths only
+    grid 1/3   -> "swing / triplets": also 8th triplets
+    grid <=1/8 -> "very detailed": also 32nds
+    otherwise  -> "automatic": quarters, 8ths and 16ths (so dotted-8th + 16th comes out right)
+    """
+    if grid >= 0.5 - 1e-6:
+        return (1, 2), {1: 0.0, 2: 0.04}
+    if abs(grid - 1 / 3) < 0.02:
+        return (1, 2, 3, 4), {1: 0.0, 2: 0.04, 3: 0.05, 4: 0.09}
+    if 0 < grid <= 0.125 + 1e-6:
+        return (1, 2, 4, 8), {1: 0.0, 2: 0.04, 4: 0.09, 8: 0.16}
+    return (1, 2, 4), {1: 0.0, 2: 0.04, 4: 0.09}
+
+
+def quantize_onsets(onsets: list[float], subdivs: tuple[int, ...], penalty: dict[int, float]) -> list[float]:
+    """Snap note starts (in beats) beat by beat.
+
+    For every beat, try each allowed subdivision (whole beat, 8ths, 16ths, triplets…) and keep
+    the one that fits the played timing best, with a small penalty for busier rhythms. A late
+    second note (e.g. at 0.72 of the beat) becomes a 16th after a dotted 8th instead of being
+    forced onto the nearest 8th.
+    """
+    out = list(onsets)
+    groups: dict[int, list[int]] = {}
+    for i, t in enumerate(onsets):
+        groups.setdefault(int(math.floor(t + 0.12)), []).append(i)
+    for k, idx in groups.items():
+        best: tuple[float, list[float]] | None = None
+        for d in subdivs:
+            snapped = [k + round((onsets[i] - k) * d) / d for i in idx]
+            cost = sum(abs(onsets[i] - s) for i, s in zip(idx, snapped)) + penalty[d]
+            cost += 1.0 * (len(snapped) - len({round(s, 6) for s in snapped}))  # two notes on one spot
+            if best is None or cost < best[0] - 1e-9:
+                best = (cost, snapped)
+        assert best is not None
+        for i, s in zip(idx, best[1]):
+            out[i] = max(0.0, s)
+    # never go backwards; a note landing on the previous one's spot is dropped by the caller
+    for i in range(1, len(out)):
+        out[i] = max(out[i], out[i - 1])
+    return out
 
 
 def _absorb_blips(raw: list, min_sec: float) -> list:

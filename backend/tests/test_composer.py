@@ -403,3 +403,37 @@ def test_without_autotune_offpitch_notes_are_wrong():
     y = _hum(seq, 90, detune={1: -62, 3: 60, 6: 58})
     notes, _ = transcribe.transcribe_melody(y, 90, align_to_start=True, snap_to_key=False)
     assert [n.pitch for n in notes] != [p for p, _ in seq]
+
+
+# ----------------------------------------------------------------------------- rhythm detail
+
+
+def test_quantize_onsets_dotted_vs_straight():
+    subdivs, pen = transcribe.rhythm_options(0)
+    # dotted 8th + 16th, sung a little loose
+    assert transcribe.quantize_onsets([0.02, 0.71, 1.04, 1.77], subdivs, pen) == [0, 0.75, 1, 1.75]
+    # straight 8ths, also loose: must stay 8ths, not turn into 16ths
+    assert transcribe.quantize_onsets([0.03, 0.56, 0.97, 1.45], subdivs, pen) == [0, 0.5, 1, 1.5]
+    # a fast 16th run
+    assert transcribe.quantize_onsets([0, 0.27, 0.49, 0.74], subdivs, pen) == [0, 0.25, 0.5, 0.75]
+    # simple mode keeps everything on 8ths
+    s2, p2 = transcribe.rhythm_options(0.5)
+    assert transcribe.quantize_onsets([0, 0.71], s2, p2) == [0, 0.5]
+    # swing mode finds the triplet
+    s3, p3 = transcribe.rhythm_options(1 / 3)
+    out = transcribe.quantize_onsets([0, 0.68, 1.0, 1.66], s3, p3)
+    assert abs(out[1] - 2 / 3) < 1e-6 and abs(out[3] - 5 / 3) < 1e-6
+
+
+def test_hummed_dotted_rhythm():
+    seq = [(67, 0.75), (69, 0.25), (71, 0.75), (72, 0.25), (74, 0.75), (72, 0.25), (71, 2)]
+    notes, _ = transcribe.transcribe_melody(_hum(seq, 80), 80, grid=0, align_to_start=True)
+    assert [n.pitch for n in notes] == [p for p, _ in seq]
+    assert [n.duration for n in notes[:-1]] == [d for _, d in seq[:-1]]
+
+
+def test_hummed_straight_eighths_stay_even():
+    seq = [(67, 0.5), (69, 0.5), (71, 0.5), (72, 0.5), (74, 0.5), (72, 0.5), (71, 2)]
+    notes, _ = transcribe.transcribe_melody(_hum(seq, 90), 90, grid=0, align_to_start=True)
+    assert [n.pitch for n in notes] == [p for p, _ in seq]
+    assert [n.duration for n in notes[:-1]] == [d for _, d in seq[:-1]]
