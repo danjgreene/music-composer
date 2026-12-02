@@ -29,15 +29,23 @@ jobs:
             exit 0
           fi
           AUTH="Authorization: Bearer $HF_TOKEN"
-          USER_NAME=$(curl -sf -H "$AUTH" https://huggingface.co/api/whoami-v2 | jq -r .name)
-          if [ -z "$USER_NAME" ] || [ "$USER_NAME" = "null" ]; then
+          WHO=$(curl -sf -H "$AUTH" https://huggingface.co/api/whoami-v2 || true)
+          USER_NAME=$(echo "$WHO" | jq -r '.name // empty' 2>/dev/null || true)
+          if [ -z "$USER_NAME" ]; then
             echo "::error::HF_TOKEN was rejected by Hugging Face. Create a new token with 'Write' access."
             exit 1
           fi
+          echo "Hugging Face user: $USER_NAME, token type: $(echo "$WHO" | jq -r '.auth.accessToken.role // "unknown"')"
           SPACE="$USER_NAME/$SPACE_NAME"
-          # Create the Space the first time (ignore 'already exists')
-          curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" https://huggingface.co/api/repos/create \
-            -d "{\"type\":\"space\",\"name\":\"$SPACE_NAME\",\"sdk\":\"docker\",\"private\":false}" > /dev/null || true
+          # Create the Space the first time; 409 means it already exists
+          CODE=$(curl -s -o create.out -w '%{http_code}' -X POST -H "$AUTH" -H "Content-Type: application/json" \
+            https://huggingface.co/api/repos/create \
+            -d "{\"type\":\"space\",\"name\":\"$SPACE_NAME\",\"sdk\":\"docker\",\"private\":false}")
+          if [ "$CODE" != "200" ] && [ "$CODE" != "409" ]; then
+            echo "::error::Hugging Face refused to create the Space (HTTP $CODE): $(cat create.out)"
+            exit 1
+          fi
+          rm -f create.out
 
           # Version label shown in the app
           echo "$(git log -1 --format='%h %cd' --date=format:'%b %d %H:%M')" > backend/VERSION
