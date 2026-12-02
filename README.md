@@ -11,15 +11,19 @@ Claude Code, so you don't need an API key.
 
 ## Quick start
 
-You need **Python 3.10+** and **Node.js 18+** (on a Mac: `brew install python node`).
+You need **Python 3.11+** and **Node.js 18+**. The app runs on your own computer at **http://localhost:8000**,
+and only while its launcher window is open.
 
-```bash
-git clone <this repo> music-composer
-cd music-composer
-./start.sh
-```
+**Windows**
+1. Install [Python](https://www.python.org/downloads/) and tick **"Add python.exe to PATH"** in the installer.
+   Then install [Node.js LTS](https://nodejs.org).
+2. Get the code: `git clone -b ccr-261c6347-3jq2az https://github.com/danjgreene/music-composer.git`.
+   Or, on GitHub, switch to that branch, then **Code → Download ZIP** and unzip it.
+3. Double-click **`start.bat`** in the `music-composer` folder. The first run installs everything, which takes a
+   few minutes. Then your browser opens the app. Keep the black window open while you use it.
 
-The first run installs everything, which takes a few minutes. After that the app opens at **http://localhost:8000**.
+**Mac / Linux**: `./start.sh`
+
 Use **Chrome or Edge** for the best microphone and MIDI support.
 
 ### Turn on "Ask Claude"

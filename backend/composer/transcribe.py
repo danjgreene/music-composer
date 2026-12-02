@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import math
+import os
 import shutil
 import subprocess
 import tempfile
@@ -34,11 +35,15 @@ def load_audio(data: bytes) -> np.ndarray:
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             raise ValueError("Couldn't read this audio format. Use WAV, or install ffmpeg for MP3/M4A.")
-        with tempfile.NamedTemporaryFile(suffix=".bin") as f:
+        # delete=False so ffmpeg can open the file on Windows too
+        f = tempfile.NamedTemporaryFile(suffix=".bin", delete=False)
+        try:
             f.write(data)
-            f.flush()
+            f.close()
             out = subprocess.run([ffmpeg, "-v", "quiet", "-i", f.name, "-ac", "1", "-ar", str(SR), "-f", "wav", "-"],
                                  capture_output=True, check=True).stdout
+        finally:
+            os.unlink(f.name)
         y, sr = sf.read(io.BytesIO(out), dtype="float32")
     if sr != SR:
         import librosa

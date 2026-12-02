@@ -120,14 +120,21 @@ def run_claude(prompt: str, system: str = SYSTEM_PROMPT, schema: Optional[dict] 
     if not exe:
         raise ClaudeError("Claude Code isn't installed. Install it (npm install -g @anthropic-ai/claude-code), "
                           "run `claude` once to log in with your Anthropic account, then restart the app.")
-    cmd = [exe, "-p", "--output-format", "json", "--tools", "", "--system-prompt", system, "--no-session-persistence"]
-    if schema:
-        cmd += ["--json-schema", json.dumps(schema)]
+    if exe.lower().endswith((".cmd", ".bat")):
+        # Windows npm shim: cmd.exe mangles quotes/newlines in arguments, so send
+        # the instructions and schema through stdin and keep the arguments simple.
+        cmd = [exe, "-p", "--output-format", "json", "--no-session-persistence"]
+        prompt = (f"{system}\n\nAnswer ONLY with a single JSON object" +
+                  (f" matching this JSON Schema:\n{json.dumps(schema)}" if schema else "") + f"\n\n{prompt}")
+    else:
+        cmd = [exe, "-p", "--output-format", "json", "--tools", "", "--system-prompt", system, "--no-session-persistence"]
+        if schema:
+            cmd += ["--json-schema", json.dumps(schema)]
     model = os.environ.get("CLAUDE_MODEL")
     if model:
         cmd += ["--model", model]
     try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
     except subprocess.TimeoutExpired:
         raise ClaudeError("Claude took too long to answer - try again.")
     if proc.returncode != 0 and not proc.stdout.strip():
