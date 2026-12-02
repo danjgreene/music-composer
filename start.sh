@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Music Composer - one-command launcher.
 #   ./start.sh         build (first time) and run at http://localhost:8000
+#   ./start.sh setup   install + build only
 #   ./start.sh dev     hot-reloading dev mode (UI at http://localhost:5173)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,6 +22,12 @@ if command -v claude >/dev/null 2>&1; then
   echo "▸ Claude Code found - 'Ask Claude' will use your Anthropic login."
 else
   echo "▸ Claude Code not found - everything works except 'Ask Claude'. See README to enable it."
+fi
+
+if [ "${1:-}" = "setup" ]; then
+  (cd frontend && npx vite build --logLevel warn)
+  echo "▸ Setup complete."
+  exit 0
 fi
 
 if [ "${1:-}" = "dev" ]; then

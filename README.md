@@ -9,7 +9,17 @@ Claude Code, so you don't need an API key.
 
 ---
 
-## Quick start
+## Quickest way to try it: GitHub Codespaces (nothing to install)
+
+1. On GitHub, open this repo and switch to the branch `ccr-261c6347-3jq2az`.
+2. Click **Code → Codespaces → Create codespace on ccr-261c6347-3jq2az**.
+3. Wait a few minutes the first time. The app opens in a new browser tab by itself.
+   If it doesn't, open the **Ports** tab at the bottom of the editor and click the 🌐 icon next to port 8000.
+
+Codespaces is free for personal accounts for many hours a month. Stop the codespace when you're done
+(github.com/codespaces) so it doesn't use up your hours.
+
+## Quick start (run it on your own computer)
 
 You need **Python 3.11+** and **Node.js 18+**. The app runs on your own computer at **http://localhost:8000**,
 and only while its launcher window is open.
