@@ -170,7 +170,8 @@ async def transcribe_audio(file: UploadFile = File(...), tempo: float = Form(90)
     if mode == "chords":
         chords = transcribe.transcribe_chords(y, tempo, beatsPerBar, offset)
         return {"chords": chords, "notes": []}
-    notes, info = transcribe.transcribe_melody(y, tempo, offset, grid, align_to_start=alignToStart)
+    source = "guitar" if mode == "guitar" else "voice"
+    notes, info = transcribe.transcribe_melody(y, tempo, offset, grid, source=source, align_to_start=alignToStart)
     key = theory.detect_key(notes) if notes else KeySig()
     return {"notes": notes, "key": key, "keyName": theory.key_name(key), "info": info}
 

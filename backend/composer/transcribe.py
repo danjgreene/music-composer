@@ -55,14 +55,39 @@ def load_audio(data: bytes) -> np.ndarray:
     return y
 
 
+def _energy_jump(rms: np.ndarray, i: int, back: int = 3, ratio: float = 1.15) -> bool:
+    """True if loudness rises around frame i (a real attack, not a decay artefact)."""
+    before = float(np.min(rms[max(0, i - back): i + 1])) if i > 0 else 0.0
+    after = float(np.max(rms[i: i + 5])) if i < len(rms) else 0.0
+    return after > before * ratio + 1e-6
+
+
 def _quantize(t: float, grid: float) -> float:
     return round(t / grid) * grid
 
 
+# Per-source tuning of the detector.
+#  voice:  smooth, sustained pitch; notes mostly separated by pitch changes or breaths.
+#  guitar: plucked notes with a sharp attack and a long decay that rings into the next
+#          note; every pick attack starts a new note, even on the same pitch.
+SOURCES = {
+    "voice": {"fmin": "C2", "fmax": "C6", "gate": 0.12, "prob": 0.25, "reattack_sec": 0.12,
+              "onset_delta": 0.07, "pitch_window_sec": 10.0},
+    "guitar": {"fmin": "D2", "fmax": "A6", "gate": 0.04, "prob": 0.0, "reattack_sec": 0.05,
+               "onset_delta": 0.05, "pitch_window_sec": 0.25},
+}
+
+
 def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid: float = 0.25,
-                      fmin: str = "C2", fmax: str = "C6", align_to_start: bool = False) -> tuple[list[Note], dict]:
-    """Return quantized melody notes (beats) and some diagnostics."""
+                      source: str = "voice", align_to_start: bool = False) -> tuple[list[Note], dict]:
+    """Return quantized melody notes (beats) and some diagnostics.
+
+    `source` is "voice" (humming/singing/whistling) or "guitar" (single-note lines).
+    """
     import librosa
+
+    cfg = SOURCES.get(source, SOURCES["voice"])
+    fmin, fmax = cfg["fmin"], cfg["fmax"]
 
     if offset_sec > 0:
         y = y[int(offset_sec * SR):]
@@ -73,9 +98,9 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
     rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=HOP)[0]
     n = min(len(f0), len(rms))
     f0, voiced, prob, rms = f0[:n], voiced[:n], prob[:n], rms[:n]
-    gate = max(0.02, float(np.percentile(rms, 95)) * 0.12)
+    gate = max(0.01, float(np.percentile(rms, 95)) * cfg["gate"])
     midi = np.full(n, np.nan)
-    ok = voiced & (prob > 0.25) & (rms > gate) & ~np.isnan(f0)
+    ok = voiced & (prob > cfg["prob"]) & (rms > gate) & ~np.isnan(f0)
     midi[ok] = librosa.hz_to_midi(f0[ok])
 
     # Global tuning offset (people rarely hum at A=440)
@@ -96,8 +121,13 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
     # Segment: new note when unvoiced gap or stable pitch change, or a re-attack (energy jump)
     frame_t = HOP / SR
     onset_env = librosa.onset.onset_strength(y=y, sr=SR, hop_length=HOP)[:n]
-    onset_frames = set(librosa.onset.onset_detect(onset_envelope=onset_env, sr=SR, hop_length=HOP, backtrack=False).tolist())
+    onset_frames = set(librosa.onset.onset_detect(onset_envelope=onset_env, sr=SR, hop_length=HOP,
+                                                  backtrack=source == "guitar", delta=cfg["onset_delta"]).tolist())
+    if source == "guitar":
+        # backtracking can land a frame early; accept an onset within +-2 frames
+        onset_frames |= {f + d for f in list(onset_frames) for d in (1, 2)}
     segments: list[tuple[int, int]] = []
+    attacked: set[int] = set()  # segment starts caused by a new attack
     start = None
     cur = None
     for i in range(n):
@@ -109,14 +139,19 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
             continue
         if start is None:
             start, cur = i, p
+            # a note that starts right after a pick attack (pYIN is often unvoiced during the attack noise)
+            if any(f in onset_frames for f in range(i - 8, i + 3)) and _energy_jump(rms, i, back=10):
+                attacked.add(i)
             continue
         seg_med = np.nanmedian(sm[start:i])
         changed = abs(p - seg_med) > 0.7 and i + 2 < n and all(
             not np.isnan(sm[j]) and abs(sm[j] - seg_med) > 0.7 for j in range(i, min(n, i + 3)))
-        reattack = i in onset_frames and i - start > int(0.12 / frame_t)
+        reattack = i in onset_frames and i - start > int(cfg["reattack_sec"] / frame_t) and _energy_jump(rms, i)
         if changed or reattack:
             segments.append((start, i))
             start = i
+            if reattack:
+                attacked.add(i)
     if start is not None:
         segments.append((start, n))
 
@@ -126,17 +161,26 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
     for a, b in segments:
         if b - a < min_frames:
             continue
-        pitch = int(round(float(np.nanmedian(sm[a:b]))))
-        loud = float(np.mean(rms[a:b]))
-        raw.append((a * frame_t, b * frame_t, pitch, loud))
+        # Judge pitch near the attack: a decaying string drifts and picks up sympathetic ringing
+        wa = a + (2 if b - a > 6 else 0)
+        wb = min(b, a + max(3, int(cfg["pitch_window_sec"] / frame_t)))
+        win = sm[wa:wb]
+        win = win[~np.isnan(win)]
+        pitch = int(round(float(np.median(win)))) if len(win) else int(round(float(np.nanmedian(sm[a:b]))))
+        loud = float(np.max(rms[a:b]))
+        raw.append((a * frame_t, b * frame_t, pitch, loud, a in attacked))
     if not raw:
         return [], {"reason": "no stable notes found"}
 
     # Merge adjacent fragments of the same pitch separated by tiny gaps
     merged: list[list] = []
-    for s, e, p, l in raw:
-        if merged and merged[-1][2] == p and s - merged[-1][1] < 0.06:
+    for s, e, p, l, hit in raw:
+        # same pitch with no new attack = the same note (for guitar, its ringing tail)
+        max_gap = 0.5 if source == "guitar" else 0.06
+        if merged and merged[-1][2] == p and s - merged[-1][1] < max_gap and not hit:
             merged[-1][1] = e
+        elif source == "guitar" and merged and not hit and l < 0.3 * merged[-1][3]:
+            continue  # faint pitch wobble in a decaying string, not a new note (hammer-ons stay loud)
         else:
             merged.append([s, e, p, l])
 

@@ -487,9 +487,9 @@ function audioBufferToWav16(buf: AudioBuffer): Blob {
 
 // ----------------------------------------------------------------------------- microphone
 
-export async function recordMicrophone(): Promise<{ stop: () => Promise<{ wav: Blob; startedAt: number }>; ctxTimeAtStart: number; level: () => number }> {
+export async function recordMicrophone(instrument = false): Promise<{ stop: () => Promise<{ wav: Blob; startedAt: number }>; ctxTimeAtStart: number; level: () => number }> {
   const ctx = engine.ensure()
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } })
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: !instrument } })
   const src = ctx.createMediaStreamSource(stream)
   const proc = ctx.createScriptProcessor(4096, 1, 1)
   const chunks: Float32Array[] = []

@@ -34,7 +34,7 @@ export const api = {
     req<Score>('/arrange', { score, style, passes, shape, overrides }),
   direct: (score: Score, request: string, style: string, passes: number) =>
     req<{ plan: ClaudePlan; score: Score; sketch: Score }>('/ai/direct', { score, request, style, passes }),
-  transcribe: (audio: Blob, opts: { tempo: number; mode: 'melody' | 'chords'; offset: number; grid: number; beatsPerBar: number; alignToStart: boolean }) => {
+  transcribe: (audio: Blob, opts: { tempo: number; mode: 'melody' | 'guitar' | 'chords'; offset: number; grid: number; beatsPerBar: number; alignToStart: boolean }) => {
     const fd = new FormData()
     fd.append('file', audio, (audio as File).name || 'recording.wav')
     fd.append('tempo', String(opts.tempo))

@@ -41,7 +41,7 @@ export default function ArrangePanel(p: Props) {
   return (
     <div className="arrange">
       <section>
-        <h3>1 · Chords</h3>
+        <h3>3 · Chords</h3>
         <textarea className="mono chart" rows={2} value={chart} onChange={(e) => setChart(e.target.value)}
           placeholder="| Dm | Bb | F | C |  (type or paste a chord chart)" onBlur={() => chart !== chordsToChart(p.chords, p.beatsPerBar) && p.onChart(chart)} />
         <div className="row">
@@ -57,7 +57,7 @@ export default function ArrangePanel(p: Props) {
       </section>
 
       <section>
-        <h3>2 · Style</h3>
+        <h3>Style</h3>
         {families.map((f) => (
           <div key={f} className="style-family">
             <div className="fam">{FAMILY_LABEL[f]}</div>
@@ -82,7 +82,7 @@ export default function ArrangePanel(p: Props) {
       </section>
 
       <section>
-        <h3>3 · Direct it with Claude</h3>
+        <h3>💬 Direct it with Claude</h3>
         {p.claude === false && (
           <p className="warn">
             Claude Code wasn't found on this computer. Install it and log in once with your Anthropic account

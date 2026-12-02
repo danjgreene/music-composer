@@ -10,6 +10,7 @@ import Mixer from './components/Mixer'
 import ScoreView from './components/ScoreView'
 import StaffEditor from './components/StaffEditor'
 import TabInput from './components/TabInput'
+import Tutorial from './components/Tutorial'
 import VirtualKeyboard from './components/VirtualKeyboard'
 import { ALL_KEYS, beatsPerBar, download, endBeat, insertMono, keyName, projectToScore, safeName, sketchScore } from './music'
 import type { ChordEvent, Instrument, KeySig, Note, Project, Score, StyleInfo, Track } from './types'
@@ -68,6 +69,11 @@ export default function App() {
   const [solo, setSolo] = useState<Set<string>>(new Set())
   const [loadState, setLoadState] = useState<LoadState>({ loading: false, fallback: false })
   const [arrangedFrom, setArrangedFrom] = useState<string | null>(null)
+  const [showHelp, setShowHelp] = useState(() => !localStorage.getItem('mc-tutorial-seen'))
+  const closeHelp = () => {
+    localStorage.setItem('mc-tutorial-seen', '1')
+    setShowHelp(false)
+  }
 
   const bpb = beatsPerBar(project.timeSignature)
   const p = project
@@ -335,6 +341,15 @@ export default function App() {
   }
 
   const melodyEnd = endBeat(p.melody)
+  const hasMelody = p.melody.length > 0
+  const stepStates = [hasMelody, hasMelody, p.chords.length > 0, !!p.arrangement && !stale]
+  const firstTodo = stepStates.findIndex((x) => !x)
+  const guideSteps = [
+    { label: 'Capture', hint: 'Record, play or type your idea', target: 'card-capture' },
+    { label: 'Listen & fix', hint: '▶ Play my melody, edit the staff', target: 'card-staff' },
+    { label: 'Chords & style', hint: 'Suggest chords, pick a style', target: 'card-arrange' },
+    { label: 'Orchestrate', hint: '🎼 Orchestrate, then ▶ Orchestra', target: 'card-orchestra' },
+  ].map((g, i) => ({ ...g, state: i === firstTodo ? 'current' : stepStates[i] ? 'done' : 'todo' }))
 
   return (
     <div className="app">
@@ -345,8 +360,9 @@ export default function App() {
             <button className="play on" onClick={stop}>■ Stop</button>
           ) : (
             <>
-              <button className="play" onClick={() => play('sketch', 0)} title="Melody + chords">▶ Sketch</button>
-              <button className="play big" disabled={!p.arrangement} onClick={() => play('arrangement', 0)} title="Full arrangement (Space)">▶ Orchestra</button>
+              <button className="play" onClick={() => play('sketch', 0)} title="Your melody (and chords) on piano">▶ My melody</button>
+              <button className="play big" disabled={!p.arrangement} onClick={() => play('arrangement', 0)}
+                title={p.arrangement ? 'Full arrangement (Space)' : 'Press 🎼 Orchestrate first'}>▶ Orchestra</button>
             </>
           )}
           {loadState.loading && <span className="pill">loading instruments…</span>}
@@ -370,6 +386,7 @@ export default function App() {
           <button onClick={detectKey} title="Detect the key from your melody">Detect</button>
         </div>
         <div className="files">
+          <button className="help-btn" onClick={() => setShowHelp(true)}>❓ How to use</button>
           <button onClick={undo} title="Undo (Ctrl+Z)">↶</button>
           <button onClick={redo} title="Redo (Ctrl+Shift+Z)">↷</button>
           <button onClick={newProject}>New</button>
@@ -389,12 +406,22 @@ export default function App() {
         <div className="banner warn">Can't reach the composer engine. Start it with <code>./start.sh</code> (see README).</div>
       )}
       <div className="status">{status}</div>
+      <nav className="guide">
+        {guideSteps.map((g, i) => (
+          <button key={g.label} className={`gstep ${g.state}`} onClick={() => document.getElementById(g.target)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+            <span className="num">{g.state === 'done' ? '✓' : i + 1}</span>
+            <span><b>{g.label}</b><small>{g.hint}</small></span>
+          </button>
+        ))}
+      </nav>
+      {showHelp && <Tutorial onClose={closeHelp} />}
 
       <main>
         <div className="left">
-          <section className="card">
+          <section className="card" id="card-capture">
+            <div className="card-title"><h2>1 · Capture your idea</h2></div>
             <div className="tabs">
-              {([['hum', '🎤 Hum / Record'], ['keys', '🎹 Keyboard'], ['tab', '🎸 Tab'], ['import', '📁 Import']] as [InputTab, string][]).map(([id, label]) => (
+              {([['hum', '🎤 Record'], ['keys', '🎹 Keyboard'], ['tab', '🎸 Tab'], ['import', '📁 Import']] as [InputTab, string][]).map(([id, label]) => (
                 <button key={id} className={inputTab === id ? 'on' : ''} onClick={() => setInputTab(id)}>{label}</button>
               ))}
               <span className="spacer" />
@@ -405,7 +432,8 @@ export default function App() {
                 </select>
               </label>
             </div>
-            {inputTab === 'hum' && <HumRecorder tempo={p.tempo} beatsPerBar={bpb} onMelody={applyMelody} onChords={applyChords} setStatus={setStatus} />}
+            {inputTab === 'hum' && <HumRecorder tempo={p.tempo} beatsPerBar={bpb} onMelody={applyMelody} onChords={applyChords} setStatus={setStatus}
+              onPlayMelody={() => play('sketch', 0)} />}
             {inputTab === 'keys' && (
               <VirtualKeyboard tempo={p.tempo} beatsPerBar={bpb} duration={duration} cursor={cursor} onStep={onStep} onRecorded={onRecorded} sound="piano" />
             )}
@@ -417,9 +445,17 @@ export default function App() {
             )}
           </section>
 
-          <section className="card">
+          <section className="card" id="card-staff">
             <div className="card-title">
-              <h2>Melody &amp; chords</h2>
+              <h2>2 · Your melody</h2>
+              {playing === 'sketch' ? (
+                <button className="play on" onClick={stop}>■ Stop</button>
+              ) : (
+                <>
+                  <button className="play-melody" onClick={() => play('sketch', 0)} disabled={!hasMelody}>▶ Play my melody</button>
+                  <button onClick={() => play('sketch', cursor)} disabled={!hasMelody} title="Play from the blue cursor line">▶ From cursor</button>
+                </>
+              )}
               <span className="hint">{p.melody.length} notes · {Math.ceil(melodyEnd / bpb)} bars · {keyName(p.key)}</span>
               <span className="spacer" />
               <button onClick={() => setProject((pr) => ({ ...pr, melody: pr.melody.map((n) => ({ ...n, pitch: n.pitch + 12 })) }))}>Octave ↑</button>
@@ -433,9 +469,12 @@ export default function App() {
               duration={duration} onDuration={setDuration} onPreview={(pitch) => void engine.preview('piano', pitch, 0.5)} />
           </section>
 
-          <section className="card grow">
+          <section className="card grow" id="card-orchestra">
             <div className="card-title">
-              <h2>Orchestra</h2>
+              <h2>4 · Orchestra</h2>
+              {p.arrangement && (playing === 'arrangement'
+                ? <button className="play on" onClick={stop}>■ Stop</button>
+                : <button className="play big" onClick={() => play('arrangement', 0)}>▶ Play orchestra</button>)}
               <div className="tabs inline">
                 <button className={view === 'mixer' ? 'on' : ''} onClick={() => setView('mixer')}>Tracks &amp; mixer</button>
                 <button className={view === 'score' ? 'on' : ''} onClick={() => setView('score')} disabled={!p.arrangement}>Full score</button>
@@ -462,7 +501,7 @@ export default function App() {
           </section>
         </div>
 
-        <aside className="right card">
+        <aside className="right card" id="card-arrange">
           <ArrangePanel styles={styles} style={p.style} onStyle={(s) => setProject((pr) => ({ ...pr, style: s }))}
             passes={p.passes} onPasses={(n) => setProject((pr) => ({ ...pr, passes: n }))}
             chords={p.chords} beatsPerBar={bpb} onChart={onChart} onHarmonize={harmonize} onArrange={orchestrate}

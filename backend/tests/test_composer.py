@@ -307,3 +307,57 @@ def test_api_endpoints():
     sf.write(buf, y, 22050, format="WAV")
     r = c.post("/api/transcribe", files={"file": ("hum.wav", buf.getvalue(), "audio/wav")}, data={"tempo": "100"})
     assert [n["pitch"] for n in r.json()["notes"]] == [62, 64, 65, 67]
+
+
+def _pluck(seq, tempo, sr=22050, ring=1.6):
+    """Karplus-Strong plucked string: sharp attack, natural decay, previous notes keep ringing."""
+    rng = np.random.default_rng(7)
+    beat = 60 / tempo
+    total = int((sum(d for _, d in seq) * beat + ring + 0.5) * sr)
+    out = np.zeros(total, dtype="float64")
+    t = int(0.3 * sr)
+    for p, d in seq:
+        f = 440 * 2 ** ((p - 69) / 12)
+        period = int(round(sr / f))
+        n = int(ring * sr)
+        buf = rng.uniform(-1, 1, period)
+        y = np.empty(n)
+        for i in range(n):
+            y[i] = buf[i % period]
+            buf[i % period] = 0.996 * 0.5 * (buf[i % period] + buf[(i + 1) % period])
+        # the next note on the same string mutes this one; different strings ring on (here: half level)
+        cut = int(d * beat * sr)
+        fade = min(n - cut, int(0.03 * sr))
+        if fade > 0:
+            y[cut:cut + fade] *= np.linspace(1, 0.25, fade)
+            y[cut + fade:] *= 0.25
+        out[t:t + n] += y[: total - t]
+        t += int(d * beat * sr)
+    return (out / np.max(np.abs(out)) * 0.8).astype("float32")
+
+
+GUITAR_LINE = [(64, 0.5), (67, 0.5), (69, 1), (69, 0.5), (67, 0.5), (64, 1), (62, 0.5), (64, 0.5), (59, 1), (57, 2)]
+
+
+def test_transcribe_guitar_melody():
+    y = _pluck(GUITAR_LINE, 100)
+    notes, _ = transcribe.transcribe_melody(y, 100, source="guitar", align_to_start=True)
+    assert [n.pitch for n in notes] == [p for p, _ in GUITAR_LINE]  # incl. the repeated A
+    expected = np.cumsum([0] + [d for _, d in GUITAR_LINE[:-1]]).tolist()
+    assert all(abs(n.start - e) <= 0.25 for n, e in zip(notes, expected))
+
+
+@pytest.mark.parametrize("line,tempo", [
+    ([(64, .25), (66, .25), (67, .25), (69, .25), (71, .5), (69, .5), (67, .25), (66, .25), (64, 1)], 110),  # fast run
+    ([(69, .25)] * 4 + [(67, .5), (67, .5), (64, 1)], 100),  # repeated picking
+    ([(76, .5), (79, .5), (81, .5), (84, .5), (88, 1)], 100),  # high up the neck
+])
+def test_guitar_passages(line, tempo):
+    notes, _ = transcribe.transcribe_melody(_pluck(line, tempo), tempo, source="guitar", align_to_start=True)
+    assert [n.pitch for n in notes] == [p for p, _ in line]
+
+
+def test_guitar_low_notes():
+    line = [(40, 1), (43, 1), (45, 1), (47, 1)]  # low E string area
+    notes, _ = transcribe.transcribe_melody(_pluck(line, 90), 90, source="guitar", align_to_start=True)
+    assert [n.pitch for n in notes] == [p for p, _ in line]
