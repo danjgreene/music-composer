@@ -36,9 +36,23 @@ async def claude_error_handler(_, exc: ai.ClaudeError):
 # ----------------------------------------------------------------------------- info
 
 
+def _version() -> str:
+    import subprocess
+
+    try:
+        out = subprocess.run(["git", "log", "-1", "--format=%h %cd", "--date=format:%b %d %H:%M"],
+                             capture_output=True, text=True, timeout=5, cwd=Path(__file__).resolve().parent)
+        return out.stdout.strip() or "dev"
+    except Exception:
+        return "dev"
+
+
+VERSION = _version()
+
+
 @app.get("/api/health")
 def health():
-    return {"ok": True, "claude": ai.available()}
+    return {"ok": True, "claude": ai.available(), "version": VERSION}
 
 
 @app.get("/api/styles")
@@ -164,14 +178,15 @@ def ai_direct(req: DirectReq):
 @app.post("/api/transcribe")
 async def transcribe_audio(file: UploadFile = File(...), tempo: float = Form(90), mode: str = Form("melody"),
                            offset: float = Form(0.0), grid: float = Form(0.25), beatsPerBar: float = Form(4),
-                           alignToStart: bool = Form(False)):
+                           alignToStart: bool = Form(False), autotune: bool = Form(True)):
     data = await file.read()
     y = transcribe.load_audio(data)
     if mode == "chords":
         chords = transcribe.transcribe_chords(y, tempo, beatsPerBar, offset)
         return {"chords": chords, "notes": []}
     source = "guitar" if mode == "guitar" else "voice"
-    notes, info = transcribe.transcribe_melody(y, tempo, offset, grid, source=source, align_to_start=alignToStart)
+    notes, info = transcribe.transcribe_melody(y, tempo, offset, grid, source=source, align_to_start=alignToStart,
+                                               snap_to_key=autotune)
     key = theory.detect_key(notes) if notes else KeySig()
     return {"notes": notes, "key": key, "keyName": theory.key_name(key), "info": info}
 

@@ -23,7 +23,7 @@ async function req<T>(path: string, body?: unknown, init?: RequestInit): Promise
 }
 
 export const api = {
-  health: () => req<{ ok: boolean; claude: boolean }>('/health'),
+  health: () => req<{ ok: boolean; claude: boolean; version?: string }>('/health'),
   styles: () => req<StyleInfo[]>('/styles'),
   instruments: () => req<Instrument[]>('/instruments'),
   analyze: (score: Score) => req<{ key: KeySig; keyName: string }>('/analyze', { score }),
@@ -34,7 +34,7 @@ export const api = {
     req<Score>('/arrange', { score, style, passes, shape, overrides }),
   direct: (score: Score, request: string, style: string, passes: number) =>
     req<{ plan: ClaudePlan; score: Score; sketch: Score }>('/ai/direct', { score, request, style, passes }),
-  transcribe: (audio: Blob, opts: { tempo: number; mode: 'melody' | 'guitar' | 'chords'; offset: number; grid: number; beatsPerBar: number; alignToStart: boolean }) => {
+  transcribe: (audio: Blob, opts: { tempo: number; mode: 'melody' | 'guitar' | 'chords'; offset: number; grid: number; beatsPerBar: number; alignToStart: boolean; autotune?: boolean }) => {
     const fd = new FormData()
     fd.append('file', audio, (audio as File).name || 'recording.wav')
     fd.append('tempo', String(opts.tempo))
@@ -43,6 +43,7 @@ export const api = {
     fd.append('grid', String(opts.grid))
     fd.append('beatsPerBar', String(opts.beatsPerBar))
     fd.append('alignToStart', String(opts.alignToStart))
+    fd.append('autotune', String(opts.autotune ?? true))
     return req<{ notes: Note[]; chords?: ChordEvent[]; key?: KeySig; keyName?: string; info?: Record<string, unknown> }>('/transcribe', fd)
   },
   importTab: (text: string, beatsPerBar: number) =>

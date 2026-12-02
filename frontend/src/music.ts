@@ -39,11 +39,11 @@ export function keySharps(key: KeySig) {
 }
 
 export const DURATIONS = [
-  { beats: 4, label: 'Whole', glyph: '𝅝', key: '5' },
-  { beats: 2, label: 'Half', glyph: '𝅗𝅥', key: '4' },
-  { beats: 1, label: 'Quarter', glyph: '♩', key: '3' },
-  { beats: 0.5, label: 'Eighth', glyph: '♪', key: '2' },
-  { beats: 0.25, label: 'Sixteenth', glyph: '𝅘𝅥𝅯', key: '1' },
+  { beats: 4, label: 'Whole', short: 'Whole', glyph: '𝅝', key: '5' },
+  { beats: 2, label: 'Half', short: 'Half', glyph: '𝅗𝅥', key: '4' },
+  { beats: 1, label: 'Quarter', short: 'Quarter', glyph: '♩', key: '3' },
+  { beats: 0.5, label: 'Eighth', short: '8th', glyph: '♪', key: '2' },
+  { beats: 0.25, label: 'Sixteenth', short: '16th', glyph: '𝅘𝅥𝅯', key: '1' },
 ]
 
 export function beatsPerBar(ts: [number, number]) {
@@ -157,4 +157,75 @@ export function download(blob: Blob, filename: string) {
 
 export function safeName(s: string) {
   return s.replace(/[^\w\- ]+/g, '').trim() || 'score'
+}
+
+// ----------------------------------------------------------------------------- key helpers
+
+const MAJOR = [0, 2, 4, 5, 7, 9, 11]
+const MINOR = [0, 2, 3, 5, 7, 8, 10]
+
+export function accidentalCount(key: KeySig) {
+  return Math.abs(keySharps(key))
+}
+
+export function keySignatureLabel(key: KeySig) {
+  const n = keySharps(key)
+  if (n === 0) return 'no sharps or flats'
+  return `${Math.abs(n)} ${n > 0 ? 'sharp' : 'flat'}${Math.abs(n) > 1 ? 's' : ''}`
+}
+
+export function transposeNotes(notes: Note[], semis: number): Note[] {
+  return notes.map((n) => ({ ...n, pitch: Math.max(21, Math.min(108, n.pitch + semis)) }))
+}
+
+export function transposeChord(symbol: string, semis: number, key: KeySig): string {
+  const m = /^([A-G][#b♯♭]?)([^/]*)(?:\/([A-G][#b♯♭]?))?$/.exec(symbol.trim())
+  if (!m) return symbol
+  const pc = (name: string) => {
+    let v = LETTER[name[0]]
+    if (name[1] === '#' || name[1] === '♯') v += 1
+    if (name[1] === 'b' || name[1] === '♭') v -= 1
+    return v
+  }
+  const root = pcName(pc(m[1]) + semis, key, true)
+  const bass = m[3] ? '/' + pcName(pc(m[3]) + semis, key, true) : ''
+  return root + m[2] + bass
+}
+
+/** Suggest a nearby key with fewer sharps/flats that keeps the melody in a comfortable range. */
+export function suggestEasierKey(notes: Note[], key: KeySig): { key: KeySig; shift: number } | null {
+  const current = accidentalCount(key)
+  if (current < 3 || !notes.length) return null
+  const mean = notes.reduce((a, n) => a + n.pitch, 0) / notes.length
+  let best: { key: KeySig; shift: number; score: number } | null = null
+  for (let shift = -6; shift <= 6; shift++) {
+    if (shift === 0) continue
+    const k: KeySig = { tonic: (((key.tonic + shift) % 12) + 12) % 12, mode: key.mode }
+    const acc = accidentalCount(k)
+    const m = mean + shift
+    const rangePenalty = m < 55 ? (55 - m) * 0.5 : m > 79 ? (m - 79) * 0.5 : 0
+    const score = acc * 10 + Math.abs(shift) * 6 + rangePenalty // prefer small moves: keeps it close to how you sang it
+    if (!best || score < best.score) best = { key: k, shift, score }
+  }
+  if (!best || current - accidentalCount(best.key) < 2) return null
+  return { key: best.key, shift: best.shift }
+}
+
+/** Auto-tune an existing melody: move notes outside the key to the nearest key note. */
+export function snapToKey(notes: Note[], key: KeySig): { notes: Note[]; changed: number } {
+  const allowed = new Set((key.mode === 'major' ? MAJOR : MINOR).map((s) => (key.tonic + s) % 12))
+  if (key.mode === 'minor') allowed.add((key.tonic + 11) % 12)
+  let changed = 0
+  const out = notes.map((n, i) => {
+    if (allowed.has(n.pitch % 12)) return n
+    changed++
+    const next = notes[i + 1]?.pitch ?? notes[i - 1]?.pitch ?? n.pitch
+    const down = allowed.has((n.pitch - 1) % 12) ? n.pitch - 1 : n.pitch - 2
+    const up = allowed.has((n.pitch + 1) % 12) ? n.pitch + 1 : n.pitch + 2
+    const pick = Math.abs(up - n.pitch) < Math.abs(down - n.pitch) ? up
+      : Math.abs(down - n.pitch) < Math.abs(up - n.pitch) ? down
+      : next >= n.pitch ? up : down
+    return { ...n, pitch: pick }
+  })
+  return { notes: out, changed }
 }

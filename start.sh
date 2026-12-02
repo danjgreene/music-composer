@@ -6,6 +6,22 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Always run the latest version: fetch updates first (never blocks startup if offline).
+if [ -d .git ] && [ "${1:-}" != "dev" ] && [ "${NO_UPDATE:-}" = "" ]; then
+  echo "▸ Checking for updates…"
+  # npm install can rewrite the lockfile, which would make 'git pull' refuse - discard that.
+  git checkout -- frontend/package-lock.json 2>/dev/null || true
+  BEFORE=$(git rev-parse HEAD)
+  if git pull --ff-only -q 2>/dev/null; then
+    [ "$BEFORE" != "$(git rev-parse HEAD)" ] && echo "▸ Updated to $(git log -1 --format='%h - %s')"
+  else
+    echo "▸ (Couldn't update automatically - starting the version you have.)"
+  fi
+  # pick up new Python/JS dependencies if the update added any
+  if [ -x backend/.venv/bin/python ]; then backend/.venv/bin/pip install -q -r backend/requirements.txt; fi
+  if [ -d frontend/node_modules ]; then (cd frontend && npm install --no-audit --no-fund --silent); fi
+fi
+
 PY=${PYTHON:-python3}
 if [ ! -x backend/.venv/bin/python ]; then
   echo "▸ Setting up the Python engine (first run only)…"
@@ -37,6 +53,8 @@ if [ "${1:-}" = "dev" ]; then
 else
   echo "▸ Building the web app…"
   (cd frontend && npx vite build --logLevel warn)
+  # stop an older copy of the app that may still be holding the port
+  (command -v fuser >/dev/null && fuser -k 8000/tcp >/dev/null 2>&1) || pkill -f "uvicorn app:app" 2>/dev/null || true
   URL=http://localhost:8000
   echo "▸ Music Composer is running at $URL  (Ctrl+C to quit)"
   ( sleep 2; (command -v open >/dev/null && open "$URL") || (command -v xdg-open >/dev/null && xdg-open "$URL") || true ) >/dev/null 2>&1 &

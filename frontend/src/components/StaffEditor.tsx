@@ -35,12 +35,17 @@ function stepToPitch(step: number, accidental: number) {
 const LEFT = 96
 const TOP = 70 // y of top staff line (F5)
 const GAP = 10
-const BOTTOM_STEP = 30 // E4 = bottom line
-const HEIGHT = 210
+const HEIGHT = 230
 const RULER = 34
+// Bottom staff line: E4 in treble clef, G2 in bass clef (diatonic step numbers)
+const BOTTOM = { treble: 30, bass: 18 }
+export type Clef = 'treble' | 'bass'
 
-const yOf = (step: number) => TOP + 4 * GAP - ((step - BOTTOM_STEP) * GAP) / 2
-const stepOf = (y: number) => Math.round(BOTTOM_STEP + ((TOP + 4 * GAP - y) * 2) / GAP)
+export function autoClef(notes: Note[]): Clef {
+  if (!notes.length) return 'treble'
+  const mean = notes.reduce((a, n) => a + n.pitch, 0) / notes.length
+  return mean < 57 ? 'bass' : 'treble'
+}
 
 export interface StaffEditorProps {
   notes: Note[]
@@ -55,6 +60,7 @@ export interface StaffEditorProps {
   duration: number
   onDuration: (d: number) => void
   onPreview: (pitch: number) => void
+  clef: Clef
 }
 
 export default function StaffEditor(p: StaffEditorProps) {
@@ -70,6 +76,10 @@ export default function StaffEditor(p: StaffEditorProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const keyAcc = useMemo(() => keyAccidentals(keySig), [keySig])
   const ppb = zoom
+  const bottom = BOTTOM[p.clef]
+  const yOf = (step: number) => TOP + 4 * GAP - ((step - bottom) * GAP) / 2
+  const stepOf = (y: number) => Math.round(bottom + ((TOP + 4 * GAP - y) * 2) / GAP)
+  const ksShift = p.clef === 'bass' ? -14 : 0
   const dur = p.duration * (dotted ? 1.5 : 1)
   const snap = p.duration <= 0.25 || dotted ? 0.25 : 0.5
 
@@ -219,11 +229,11 @@ export default function StaffEditor(p: StaffEditorProps) {
     const core = base != null ? (isDot ? base / 1.5 : base) : n.duration >= 2 ? 2 : n.duration >= 1 ? 1 : n.duration >= 0.5 ? 0.5 : 0.25
     const hollow = core >= 2
     const stem = core < 4
-    const up = step < 34
+    const up = step < bottom + 4
     const flags = core === 0.5 ? 1 : core <= 0.25 ? 2 : 0
     const ledgers: number[] = []
-    for (let s = 28; s >= step; s -= 2) ledgers.push(s)
-    for (let s = 40; s <= step; s += 2) ledgers.push(s)
+    for (let s = bottom - 2; s >= step; s -= 2) ledgers.push(s)
+    for (let s = bottom + 10; s <= step; s += 2) ledgers.push(s)
     const showAcc = acc !== keyAcc[letter]
     const accGlyph = acc === 1 ? '♯' : acc === -1 ? '♭' : '♮'
     const sx = up ? x + 6 : x - 6
@@ -253,36 +263,43 @@ export default function StaffEditor(p: StaffEditorProps) {
 
   const sharps = keySharps(keySig)
   const ksGlyphs = sharps > 0
-    ? SHARP_POS.slice(0, sharps).map((s, i) => ({ s, i, g: '♯' }))
-    : FLAT_POS.slice(0, -sharps).map((s, i) => ({ s, i, g: '♭' }))
+    ? SHARP_POS.slice(0, sharps).map((s, i) => ({ s: s + ksShift, i, g: '♯' }))
+    : FLAT_POS.slice(0, -sharps).map((s, i) => ({ s: s + ksShift, i, g: '♭' }))
 
   return (
     <div className="staff-editor">
-      <div className="staff-toolbar">
-        <div className="seg">
-          {DURATIONS.map((d) => (
-            <button key={d.beats} className={p.duration === d.beats ? 'on' : ''} title={`${d.label} (key ${d.key})`}
-              onClick={() => p.onDuration(d.beats)}>
-              <span className="glyph">{d.glyph}</span>
-            </button>
-          ))}
-          <button className={dotted ? 'on' : ''} title="Dotted (.)" onClick={() => setDotted(!dotted)}>•</button>
+      <div className="staff-toolbar" role="toolbar" aria-label="Note entry">
+        <div className="tool-group">
+          <span className="tool-label">Note length</span>
+          <div className="seg">
+            {DURATIONS.map((d) => (
+              <button key={d.beats} className={p.duration === d.beats ? 'on' : ''} title={`${d.label} note (shortcut: ${d.key})`}
+                aria-pressed={p.duration === d.beats} onClick={() => p.onDuration(d.beats)}>
+                {d.short}
+              </button>
+            ))}
+            <button className={dotted ? 'on' : ''} aria-pressed={dotted} title="Dotted: 1.5× longer (shortcut: .)" onClick={() => setDotted(!dotted)}>Dotted</button>
+          </div>
         </div>
-        <div className="seg">
-          <button className={accTool === null ? 'on' : ''} title="Follow key signature" onClick={() => setAccTool(null)}>Key</button>
-          <button className={accTool === 1 ? 'on' : ''} title="Sharp" onClick={() => setAccTool(1)}>♯</button>
-          <button className={accTool === -1 ? 'on' : ''} title="Flat" onClick={() => setAccTool(-1)}>♭</button>
-          <button className={accTool === 0 ? 'on' : ''} title="Natural" onClick={() => setAccTool(0)}>♮</button>
+        <div className="tool-group">
+          <span className="tool-label">New notes</span>
+          <div className="seg">
+            <button className={accTool === null ? 'on' : ''} aria-pressed={accTool === null} title="Use the key's sharps/flats" onClick={() => setAccTool(null)}>In key</button>
+            <button className={accTool === 1 ? 'on' : ''} aria-pressed={accTool === 1} title="Sharp" onClick={() => setAccTool(1)}>♯</button>
+            <button className={accTool === -1 ? 'on' : ''} aria-pressed={accTool === -1} title="Flat" onClick={() => setAccTool(-1)}>♭</button>
+            <button className={accTool === 0 ? 'on' : ''} aria-pressed={accTool === 0} title="Natural" onClick={() => setAccTool(0)}>♮</button>
+          </div>
         </div>
-        <div className="seg">
-          <button title="Zoom out" onClick={() => setZoom((z) => Math.max(24, z - 8))}>−</button>
-          <button title="Zoom in" onClick={() => setZoom((z) => Math.min(120, z + 8))}>+</button>
+        <div className="tool-group">
+          <span className="tool-label">Zoom</span>
+          <div className="seg">
+            <button aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(24, z - 8))}>−</button>
+            <button aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(120, z + 8))}>+</button>
+          </div>
         </div>
-        <span className="hint">
-          Click the staff to add notes · drag to move · ↑↓ (⇧ octave) · ⌫ delete · 1–5 lengths · click above the staff to set the
-          entry cursor · click a chord to edit it
+        <span className="hover-note" aria-live="polite">
+          {hover ? noteName(stepToPitch(hover.step, accTool ?? keyAcc[((hover.step % 7) + 7) % 7]), keySig) : ''}
         </span>
-        {hover && <span className="hover-note">{noteName(stepToPitch(hover.step, accTool ?? keyAcc[((hover.step % 7) + 7) % 7]), keySig)}</span>}
       </div>
       <div className="staff-scroll" ref={scroller} tabIndex={0} onKeyDown={onKeyDown}>
         <svg width={width} height={HEIGHT} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
@@ -306,7 +323,9 @@ export default function StaffEditor(p: StaffEditorProps) {
           {[0, 1, 2, 3, 4].map((i) => (
             <line key={i} x1={8} x2={width - 20} y1={TOP + i * GAP} y2={TOP + i * GAP} stroke="var(--staff)" strokeWidth={1} />
           ))}
-          <text x={10} y={TOP + 37} fontSize={46} fill="var(--ink)" fontFamily="'Noto Music', 'Bravura', serif">𝄞</text>
+          {p.clef === 'treble'
+            ? <text x={10} y={TOP + 37} fontSize={46} fill="var(--ink)" fontFamily="'Noto Music', 'Bravura', serif">𝄞</text>
+            : <text x={12} y={TOP + 31} fontSize={36} fill="var(--ink)" fontFamily="'Noto Music', 'Bravura', serif">𝄢</text>}
           {ksGlyphs.map(({ s, i, g }) => (
             <text key={i} x={44 + i * 8} y={yOf(s) + 5} fontSize={16} fill="var(--ink)">{g}</text>
           ))}

@@ -820,7 +820,7 @@ def arrange(score: Score, style_id: str, passes: int = 1, shape: str = "build",
     tracks: list[Track] = []
     if melody_track:
         sketch = melody_track.model_copy(deep=True)
-        sketch.id, sketch.name, sketch.role, sketch.muted = "melody", "Melody (your sketch)", "melody", True
+        sketch.id, sketch.name, sketch.role, sketch.muted = "melody", "Your melody (guide, muted)", "melody", True
         sketch.notes = full_melody
         tracks.append(sketch)
     for idx, part in enumerate(style.parts):

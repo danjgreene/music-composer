@@ -1,98 +1,54 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-const STEPS = [
+const SLIDES = [
   {
-    icon: '🎤',
-    title: 'Capture your idea',
-    body: (
-      <>
-        <p>In the <b>Capture</b> panel, choose how you want to get the music in:</p>
-        <ul>
-          <li><b>🎤 Record</b>: choose <b>Voice</b> to hum or sing, <b>Guitar melody</b> to pick a riff or melody, or
-            <b> Guitar chords</b> to strum a progression. Press <b>● Record</b>, wait for the 4 count-in clicks, play, then press <b>■ Stop</b>.</li>
-          <li><b>🎹 Keyboard</b>: click the on-screen piano or use your computer keys (A S D F G H J K).</li>
-          <li><b>🎸 Tab</b>: paste guitar tab. <b>📁 Import</b>: open MIDI or MusicXML files.</li>
-        </ul>
-        <p className="tip">Set the <b>Tempo</b> (top bar) before recording so the rhythm comes out right.</p>
-      </>
-    ),
+    icon: '🎼',
+    title: 'From the idea in your head to a full orchestra',
+    text: 'Four steps, shown across the top of the screen. Go through them in order; you can always go back.',
+    points: ['1. Capture: sing, play guitar, use the keyboard or paste tab', '2. Edit: listen back and fix any notes', '3. Arrange: pick chords and a style', '4. Listen: hear the orchestra, tweak it, export it'],
   },
   {
     icon: '▶',
-    title: 'Listen back and fix it',
-    body: (
-      <>
-        <p>Your notes appear on the <b>staff</b>. Press <b>▶ Play my melody</b> (above the staff) or the <b>Space bar</b> to hear them.
-          A red line follows along.</p>
-        <ul>
-          <li><b>Click</b> the staff to add a note, <b>drag</b> a note to move it.</li>
-          <li>Select a note, then use <b>↑ ↓</b> to change pitch and <b>Delete</b> to remove it.</li>
-          <li>Pick note lengths with the buttons above the staff.</li>
-          <li><b>↶ Undo</b> (Ctrl+Z) is always there.</li>
-        </ul>
-      </>
-    ),
+    title: 'Listen any time',
+    text: 'The player bar at the bottom of the screen is always there. Press ▶ (or the Space bar) to hear your melody, or the full orchestra once you’ve made one.',
+    points: ['Off-pitch singing is auto-tuned to your key.', 'Too many sharps or flats? The Edit step suggests an easier key.', 'Made a mistake? Undo is in the top bar (Ctrl+Z).'],
   },
   {
-    icon: '🎶',
-    title: 'Choose chords and a style',
-    body: (
-      <>
-        <p>On the right:</p>
-        <ul>
-          <li><b>✨ Suggest chords</b> harmonizes your melody automatically. Or type your own, e.g. <code>| Am | F | C | G |</code>.</li>
-          <li>Pick a <b>style</b>: Epic Cinematic, Emotional, Adventure, 70s Arena Rock, 80s Power Ballad, 90s Alt Rock or Rock + Orchestra.</li>
-          <li><b>Build over N passes</b> repeats your theme, getting bigger each time (quiet → full → epic).</li>
-        </ul>
-      </>
-    ),
-  },
-  {
-    icon: '🎼',
-    title: 'Orchestrate and listen',
-    body: (
-      <>
-        <p>Press <b>🎼 Orchestrate</b>, then <b>▶ Orchestra</b> (top bar) or Space to hear the full arrangement.</p>
-        <ul>
-          <li>In <b>Tracks &amp; mixer</b>, change any instrument, mute (M), solo (S) or adjust volume.</li>
-          <li><b>Full score</b> shows the sheet music.</li>
-          <li><b>💬 Ask Claude</b> lets you describe changes in words ("darker", "give the theme to the horns").</li>
-          <li><b>Export</b> saves audio, MIDI for a DAW, or MusicXML for notation software.</li>
-        </ul>
-        <p className="tip">There's a demo melody loaded. Try ▶ Play my melody, then 🎼 Orchestrate, then ▶ Orchestra.</p>
-      </>
-    ),
+    icon: '💬',
+    title: 'Shape it in plain words',
+    text: 'In the Listen step you can ask Claude for changes like “darker”, “bigger ending” or “give the tune to the horns”.',
+    points: ['There’s a demo melody loaded so you can try everything right away.', 'Reopen this guide with “Help” in the top bar.'],
   },
 ]
 
 export default function Tutorial({ onClose }: { onClose: () => void }) {
   const [i, setI] = useState(0)
-  const s = STEPS[i]
+  const primary = useRef<HTMLButtonElement>(null)
+  useEffect(() => primary.current?.focus(), [i])
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onClose])
+  const s = SLIDES[i]
+  const last = i === SLIDES.length - 1
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="How to use Music Composer">
-        <div className="modal-head">
-          <span className="dots">
-            {STEPS.map((_, k) => (
-              <button key={k} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Step ${k + 1}`}>{k + 1}</button>
-            ))}
-          </span>
-          <button className="x" onClick={onClose} aria-label="Close">✕</button>
-        </div>
+      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="tut-title">
         <div className="modal-body">
-          <div className="big-ico">{s.icon}</div>
-          <h2>Step {i + 1}: {s.title}</h2>
-          {s.body}
+          <div className="big-ico" aria-hidden>{s.icon}</div>
+          <h2 id="tut-title">{s.title}</h2>
+          <p>{s.text}</p>
+          <ul>{s.points.map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
         <div className="modal-foot">
-          <button onClick={onClose}>Skip</button>
+          <div className="dots" aria-label={`Page ${i + 1} of ${SLIDES.length}`}>
+            {SLIDES.map((_, k) => <span key={k} className={k === i ? 'on' : ''} />)}
+          </div>
           <span className="spacer" />
-          {i > 0 && <button onClick={() => setI(i - 1)}>← Back</button>}
-          {i < STEPS.length - 1 ? (
-            <button className="primary" onClick={() => setI(i + 1)}>Next →</button>
-          ) : (
-            <button className="primary" onClick={onClose}>Start composing</button>
-          )}
+          {!last && <button className="btn-ghost" onClick={onClose}>Skip</button>}
+          {i > 0 && <button className="btn-secondary" onClick={() => setI(i - 1)}>Back</button>}
+          <button ref={primary} className="btn-primary" onClick={() => (last ? onClose() : setI(i + 1))}>{last ? 'Get started' : 'Next'}</button>
         </div>
       </div>
     </div>

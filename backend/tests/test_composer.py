@@ -361,3 +361,45 @@ def test_guitar_low_notes():
     line = [(40, 1), (43, 1), (45, 1), (47, 1)]  # low E string area
     notes, _ = transcribe.transcribe_melody(_pluck(line, 90), 90, source="guitar", align_to_start=True)
     assert [n.pitch for n in notes] == [p for p, _ in line]
+
+
+def _hum(seq, tempo, sr=22050, detune=None, seed=3):
+    """A realistic hum: vibrato, a scoop up into each note, breathy noise, some notes sung off-pitch."""
+    rng = np.random.default_rng(seed)
+    beat = 60 / tempo
+    detune = detune or {}
+    out = [np.zeros(int(0.2 * sr))]
+    for k, (p, d) in enumerate(seq):
+        n = int(d * beat * sr)
+        t = np.arange(n) / sr
+        cents = detune.get(k, 0) + 35 * np.sin(2 * np.pi * 5.5 * t) - 90 * np.exp(-t / 0.035)  # vibrato + scoop
+        f = 440 * 2 ** ((p - 69 + cents / 100) / 12)
+        phase = 2 * np.pi * np.cumsum(f) / sr
+        tone = 0.5 * np.sin(phase) + 0.25 * np.sin(2 * phase) + 0.1 * np.sin(3 * phase)
+        env = np.minimum(1, np.minimum(t / 0.03, (n / sr - t) / 0.05)).clip(0)
+        g = int(0.04 * sr)
+        tone[-g:] = 0
+        out.append(tone * env + rng.normal(0, 0.01, n))
+    return np.concatenate(out).astype("float32")
+
+
+def test_realistic_hum_not_fragmented_and_autotuned():
+    seq = [(67, 1), (69, 0.5), (71, 0.5), (72, 1), (71, 1), (69, 2), (67, 1), (64, 1), (67, 2)]  # G major-ish
+    # sung ~60 cents off on three notes: without auto-tune these round to the wrong semitone
+    y = _hum(seq, 90, detune={1: -62, 3: 60, 6: 58})
+    notes, info = transcribe.transcribe_melody(y, 90, align_to_start=True)
+    assert [n.pitch for n in notes] == [p for p, _ in seq]
+    assert info["snapped"] >= 1
+
+
+def test_guitar_never_autotuned():
+    line = [(64, 1), (66, 1), (68, 1), (69, 1)]  # E F# G# A: in tune, frets don't need auto-tune
+    notes, _ = transcribe.transcribe_melody(_pluck(line, 90), 90, source="guitar", align_to_start=True)
+    assert [n.pitch for n in notes] == [p for p, _ in line]
+
+
+def test_without_autotune_offpitch_notes_are_wrong():
+    seq = [(67, 1), (69, 0.5), (71, 0.5), (72, 1), (71, 1), (69, 2), (67, 1), (64, 1), (67, 2)]
+    y = _hum(seq, 90, detune={1: -62, 3: 60, 6: 58})
+    notes, _ = transcribe.transcribe_melody(y, 90, align_to_start=True, snap_to_key=False)
+    assert [n.pitch for n in notes] != [p for p, _ in seq]

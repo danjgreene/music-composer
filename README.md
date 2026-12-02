@@ -54,36 +54,28 @@ Claude runs through your own login with no extra setup. To pick a model, start w
 
 ## How to use it
 
-1. **Capture the idea** (top panel)
-   * 🎤 **Hum / Record**: set the tempo, press record, hum on "doo" or "da". You get a 1-bar count-in and a
-     click (wear headphones). It also hears **strummed guitar chords** and turns them into a chord progression,
-     and you can upload a voice memo instead.
-   * 🎹 **Keyboard**: click the on-screen piano, use your computer keys (`A W S E D F T G Y H U J K`,
-     `Z`/`X` change octave) or a MIDI keyboard. **Step entry** adds one note per key at the cursor using the
-     chosen note length. **Live record** plays along with a click and snaps your timing to the grid.
-   * 🎸 **Tab**: paste guitar or bass tab. Use its top line as the melody, or read it as a chord progression.
-   * 📁 **Import**: MIDI, MusicXML (from MuseScore, Sibelius or Finale), ABC, or a saved project.
-2. **Fix it on the staff.** Click to add notes, drag to move them, `↑`/`↓` to nudge (add `Shift` for an
-   octave), `⌫` to delete, and `1`–`5` to pick note lengths. Click above the staff to set the cursor, and click
-   a chord to change it.
-3. **Chords**: press **✨ Suggest chords**, which suits the style you've picked, or type a chart like
-   `| Dm | Bb | F | C |`.
-4. **Style**: choose one of these:
-   * 🎬 **Epic Cinematic**, **Emotional / Intimate**, **Adventure / Heroic**
-   * 🎸 **70s Arena Rock**, **80s Power Ballad**, **90s Alt Rock**
-   * ⚡ **Rock + Orchestra**
+The app walks you through four steps, shown across the top. A short guide opens the first time; reopen it with **Help**.
+The **player bar** at the bottom is always there: press ▶ or the **Space bar** to hear your melody or the orchestra.
 
-   **Build over N passes** plays your theme N times and grows it each time, for example
-   intimate → full → epic, then adds an ending on the home chord.
-5. **🎼 Orchestrate** writes the arrangement. Press **Space** to play it. In **Tracks & mixer** you can swap
-   instruments, mute, solo and balance the mix. **Full score** shows the engraved score.
-6. **💬 Ask Claude** for musical direction, for example "make it darker", "give the theme to the horns",
-   "make the ending huge" or "reharmonize with more cinematic chords". Claude reworks the chords, style,
-   build and instruments, and explains what it changed.
-7. **Export**: WAV audio, **MIDI** (one track per instrument, with chord names as markers, so it drops straight
-   into Logic, Cubase, Studio One or Reaper) or **MusicXML** for notation apps.
+1. **Capture**: choose how to get your idea in:
+   - **Sing or hum**: auto-tune snaps off-pitch notes to your key
+   - **Guitar melody**: single notes or riffs
+   - **Guitar chords**: a strummed progression
+   - **Keyboard**: on-screen, computer keys or a MIDI keyboard
+   - **Guitar tab**: paste it in
+   - **Open a file**: MIDI, MusicXML, ABC or a saved project
 
-Your work saves automatically in the browser. Use **Save** to keep a copy as a file.
+   Set the tempo, press **Record**, wait for the 4 clicks, play, then press **Stop**.
+2. **Edit**: listen back and fix notes on the staff (click to add, drag to move). If your melody is in a key with
+   lots of sharps or flats, the app offers an easier key. You'll also find transpose, **Fix notes outside the key**,
+   and treble or bass clef here.
+3. **Arrange**: get suggested chords (or type your own per bar), pick a style, and choose how much it builds up.
+   Then press **🎼 Orchestrate**.
+4. **Listen**: play the orchestra, change instruments, mute or solo parts, read the sheet music, ask Claude for
+   changes in plain words, and export audio, MIDI or MusicXML.
+
+Your work saves automatically in the browser. **File → Save project file** keeps a copy as a file. The app checks
+for updates every time `start.sh` runs, and the version is shown at the bottom right.
 
 ### Once you have a DAW
 Export MIDI and load each track with better sample libraries. Free options to start with:

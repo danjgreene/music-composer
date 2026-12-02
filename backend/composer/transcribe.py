@@ -71,16 +71,22 @@ def _quantize(t: float, grid: float) -> float:
 #  guitar: plucked notes with a sharp attack and a long decay that rings into the next
 #          note; every pick attack starts a new note, even on the same pitch.
 SOURCES = {
-    "voice": {"fmin": "C2", "fmax": "C6", "gate": 0.12, "prob": 0.25, "reattack_sec": 0.12,
-              "onset_delta": 0.07, "pitch_window_sec": 10.0},
+    "voice": {"fmin": "C2", "fmax": "C6", "gate": 0.12, "prob": 0.25, "reattack_sec": 0.18,
+              "onset_delta": 0.12, "pitch_window_sec": 10.0, "change": 0.75, "stable_sec": 0.08,
+              "min_note_sec": 0.12},
     "guitar": {"fmin": "D2", "fmax": "A6", "gate": 0.04, "prob": 0.0, "reattack_sec": 0.05,
-               "onset_delta": 0.05, "pitch_window_sec": 0.25},
+               "onset_delta": 0.05, "pitch_window_sec": 0.25, "change": 0.7, "stable_sec": 0.035,
+               "min_note_sec": 0.06},
 }
 
 
 def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid: float = 0.25,
-                      source: str = "voice", align_to_start: bool = False) -> tuple[list[Note], dict]:
+                      source: str = "voice", align_to_start: bool = False,
+                      snap_to_key: bool = True) -> tuple[list[Note], dict]:
     """Return quantized melody notes (beats) and some diagnostics.
+
+    snap_to_key ("auto-tune"): notes that land between scale notes are pulled to the
+    nearest note of the detected key, so slightly off-pitch singing still reads right.
 
     `source` is "voice" (humming/singing/whistling) or "guitar" (single-note lines).
     """
@@ -113,8 +119,9 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
 
     # Smooth pitch track with a median filter
     sm = midi.copy()
+    half = 4 if source == "voice" else 2
     for i in range(n):
-        w = midi[max(0, i - 2): i + 3]
+        w = midi[max(0, i - half): i + half + 1]
         w = w[~np.isnan(w)]
         sm[i] = np.median(w) if len(w) and not np.isnan(midi[i]) else np.nan
 
@@ -144,9 +151,12 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
                 attacked.add(i)
             continue
         seg_med = np.nanmedian(sm[start:i])
-        changed = abs(p - seg_med) > 0.7 and i + 2 < n and all(
-            not np.isnan(sm[j]) and abs(sm[j] - seg_med) > 0.7 for j in range(i, min(n, i + 3)))
-        reattack = i in onset_frames and i - start > int(cfg["reattack_sec"] / frame_t) and _energy_jump(rms, i)
+        stable = max(3, int(cfg["stable_sec"] / frame_t))
+        changed = abs(p - seg_med) > cfg["change"] and i + stable - 1 < n and all(
+            not np.isnan(sm[j]) and abs(sm[j] - seg_med) > cfg["change"] and abs(sm[j] - p) < 0.6
+            for j in range(i, min(n, i + stable)))
+        reattack = (i in onset_frames and i - start > int(cfg["reattack_sec"] / frame_t)
+                    and _energy_jump(rms, i, ratio=1.15 if source == "guitar" else 1.5))
         if changed or reattack:
             segments.append((start, i))
             start = i
@@ -157,7 +167,7 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
 
     beat_sec = 60.0 / tempo
     raw: list[tuple[float, float, int, float]] = []
-    min_frames = max(2, int(0.07 / frame_t))
+    min_frames = max(2, int(0.06 / frame_t))
     for a, b in segments:
         if b - a < min_frames:
             continue
@@ -166,15 +176,20 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
         wb = min(b, a + max(3, int(cfg["pitch_window_sec"] / frame_t)))
         win = sm[wa:wb]
         win = win[~np.isnan(win)]
-        pitch = int(round(float(np.median(win)))) if len(win) else int(round(float(np.nanmedian(sm[a:b]))))
+        fpitch = float(np.median(win)) if len(win) else float(np.nanmedian(sm[a:b]))
         loud = float(np.max(rms[a:b]))
-        raw.append((a * frame_t, b * frame_t, pitch, loud, a in attacked))
+        raw.append((a * frame_t, b * frame_t, fpitch, loud, a in attacked))
     if not raw:
         return [], {"reason": "no stable notes found"}
 
+    # Voice: absorb very short blips (scoops into a note, vibrato glitches) into a neighbour
+    if source == "voice":
+        raw = _absorb_blips(raw, cfg["min_note_sec"])
+    raw = [(s, e, int(round(fp)), l, hit, fp) for s, e, fp, l, hit in raw]
+
     # Merge adjacent fragments of the same pitch separated by tiny gaps
     merged: list[list] = []
-    for s, e, p, l, hit in raw:
+    for s, e, p, l, hit, fp in raw:
         # same pitch with no new attack = the same note (for guitar, its ringing tail)
         max_gap = 0.5 if source == "guitar" else 0.06
         if merged and merged[-1][2] == p and s - merged[-1][1] < max_gap and not hit:
@@ -182,12 +197,16 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
         elif source == "guitar" and merged and not hit and l < 0.3 * merged[-1][3]:
             continue  # faint pitch wobble in a decaying string, not a new note (hammer-ons stay loud)
         else:
-            merged.append([s, e, p, l])
+            merged.append([s, e, p, l, fp])
+
+    snapped = 0
+    if snap_to_key and source == "voice" and len(merged) >= 3:
+        merged, snapped = _snap_to_key(merged)
 
     shift = merged[0][0] if align_to_start else 0.0
     max_loud = max(m[3] for m in merged) or 1.0
     notes: list[Note] = []
-    for s, e, p, l in merged:
+    for s, e, p, l, _fp in merged:
         sb = _quantize((s - shift) / beat_sec, grid)
         eb = _quantize((e - shift) / beat_sec, grid)
         if eb <= sb:
@@ -203,7 +222,58 @@ def transcribe_melody(y: np.ndarray, tempo: float, offset_sec: float = 0.0, grid
         gap = b.start - (a.start + a.duration)
         if 0 < gap <= grid:
             a.duration += gap
-    return notes, {"tuning_cents": round(tuning * 100), "segments": len(segments)}
+    # Voice: after quantizing, fold any leftover 1-grid blips into the previous note of the same pitch region
+    return notes, {"tuning_cents": round(tuning * 100), "segments": len(segments), "snapped": snapped}
+
+
+def _absorb_blips(raw: list, min_sec: float) -> list:
+    """Merge segments shorter than min_sec into the adjacent segment closest in pitch."""
+    items = [list(r) for r in raw]
+    changed = True
+    while changed and len(items) > 1:
+        changed = False
+        for i, (s, e, fp, l, hit) in enumerate(items):
+            if e - s >= min_sec:
+                continue
+            cands = []
+            if i > 0 and s - items[i - 1][1] < 0.08:
+                cands.append((abs(items[i - 1][2] - fp), i - 1))
+            if i + 1 < len(items) and items[i + 1][0] - e < 0.08:
+                cands.append((abs(items[i + 1][2] - fp), i + 1))
+            if not cands:
+                if e - s < min_sec * 0.6:
+                    items.pop(i)
+                    changed = True
+                    break
+                continue
+            _, j = min(cands)
+            a, b = (j, i) if j < i else (i, j)
+            keep = items[j]
+            items[a] = [items[a][0], items[b][1], keep[2], max(items[a][3], items[b][3]), items[a][4]]
+            items.pop(b)
+            changed = True
+            break
+    return [tuple(x) for x in items]
+
+
+def _snap_to_key(merged: list) -> tuple[list, int]:
+    """Auto-tune: pull out-of-key notes to the nearest note of the detected key."""
+    from .theory import detect_key, scale_pcs
+
+    key = detect_key([Note(pitch=m[2], start=m[0], duration=max(0.01, m[1] - m[0])) for m in merged])
+    allowed = set(scale_pcs(key))
+    if key.mode == "minor":
+        allowed.add((key.tonic + 11) % 12)  # raised 7th (harmonic minor) is common in tunes
+    out, count = [], 0
+    for s, e, p, l, fp in merged:
+        # only move notes that were sung noticeably off-pitch; a clean chromatic note stays
+        if p % 12 not in allowed and abs(fp - p) > 0.25:
+            below = next(q for q in range(p, p - 3, -1) if q % 12 in allowed)
+            above = next(q for q in range(p, p + 3) if q % 12 in allowed)
+            p = below if abs(fp - below) <= abs(fp - above) else above
+            count += 1
+        out.append([s, e, p, l, fp])
+    return out, count
 
 
 def transcribe_chords(y: np.ndarray, tempo: float, beats_per_bar: float, offset_sec: float = 0.0,

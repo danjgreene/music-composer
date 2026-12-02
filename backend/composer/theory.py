@@ -324,10 +324,10 @@ CANDIDATES = {
 # Style flavours adjust chord priors and favourite moves (by roman numeral).
 STYLE_FLAVOURS = {
     "cinematic": {
-        "prior": {"bVI": 0.5, "bVII": 0.4, "iv": 0.4, "II": 0.3, "bIII": 0.3, "VI": 0.1, "III": 0.2},
+        "prior": {"bVI": 0.5, "bVII": 0.4, "iv": 0.4, "II": 0.05, "bIII": 0.3, "VI": 0.1, "III": 0.2},
         "moves": {("i", "bVI"): 0.6, ("bVI", "bIII"): 0.5, ("bIII", "bVII"): 0.5, ("bVII", "i"): 0.4,
                   ("i", "iv"): 0.4, ("iv", "i"): 0.3, ("bVI", "bVII"): 0.6, ("bVII", "I"): 0.4,
-                  ("I", "bVI"): 0.4, ("I", "II"): 0.3, ("II", "IV"): 0.3, ("IV", "iv"): 0.4, ("iv", "I"): 0.4,
+                  ("I", "bVI"): 0.4, ("IV", "iv"): 0.4, ("iv", "I"): 0.4,
                   ("vi", "IV"): 0.4, ("IV", "I"): 0.3, ("I", "V"): 0.3, ("V", "vi"): 0.4, ("i", "VI"): 0.5,
                   ("VI", "III"): 0.5, ("III", "VII"): 0.5, ("VII", "i"): 0.4, ("bVI", "V"): 0.5, ("V", "i"): 0.5},
     },
